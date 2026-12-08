@@ -7,11 +7,9 @@ import RIO
 import RIO.List.Partial
 
 import Control.Monad.Loops
-import Data.IntMap (IntMap)
 import qualified Data.IntMap.Strict as IntMap
 import Data.List (groupBy, nub, sortOn)
 import Data.Maybe
-import Text.Pretty.Simple (pPrint)
 
 import MyPrelude
 import Types
@@ -25,7 +23,7 @@ wiresMap :: [SCUnit] -> IntMap Link
 wiresMap units =
   let unitOuts = IntMap.fromList
                $ map (\(outs, uID) -> (head outs, uID))
-               $ filter (\(outs, _) -> length outs > 0)
+               $ filter (\(outs, _) -> not (null outs))
                $ map (\u -> (scUnitOutputs u, scUnitID u)) units
 
       f :: (UnitID, [WireID]) -> IntMap Link -> IntMap Link
@@ -41,7 +39,7 @@ wiresMap units =
               Just (Wire _ srcID dests) -> IntMap.insert wireID (Wire wireID srcID $ uID : dests) intMap'
               Just (LBus _ srcID dests) -> IntMap.insert wireID (Wire wireID srcID $ uID : dests) intMap'
         ) intMap ins
-  in  foldr f IntMap.empty $ map (\u -> (scUnitID u, scUnitInputs u)) units
+  in  foldr (f . (\u -> (scUnitID u, scUnitInputs u))) IntMap.empty units
 
 
 toGraph :: [SCUnit] -> Graph
@@ -51,7 +49,7 @@ toGraph units =
          , unitID = uID
          , unitNodeID = nID
          , unitInputs = ins
-         , unitOutput = (head outs)
+         , unitOutput = head outs
          , unitPartitionOn = partitionOn name
          }
 
@@ -84,35 +82,29 @@ partition scUnits = do
   --    - cut any inputs as needed, leaving some units which don't require
   --      texture input/output but need a cut regardless
   forM_ units $ \u -> do
-    if isJust $ unitPartitionOn u then do
+    when (isJust $ unitPartitionOn u) $ do
       -- remove any units which require partition from the active list
       modifyIORef activeListRef $ filter (/= u)
 
-      let wiresToChange = foldr (\index wires -> ((unitInputs u) !! index) : wires)
-                                [] (fromJust $ partitionOn (unitName u))
+      let wiresToChange = map (\index -> unitInputs u !! index) (fromJust $ partitionOn (unitName u))
 
       forM_ wiresToChange $ \w -> do
         links <- readIORef linksRef
         let linkW = links IntMap.! w
             newLink = case linkW of
                         Wire wireID uFrom uTo -> LBus wireID uFrom uTo
-                        LBus _      _     _   -> linkW
+                        LBus {}               -> linkW
 
         writeIORef linksRef $ IntMap.insert w newLink links
-
-      return ()
-    else
-      return ()
 
   -- 1.5 Drop units which output a texture from the 'active list'
   links <- readIORef linksRef
   activeList <- readIORef activeListRef
   let texOuts = map (\(wire, _) -> wire)
               $ IntMap.toList
-              $ IntMap.filter (\l -> case l of LBus _ _ _ -> True; Wire _ _ _ -> False)
-              $ links
+              $ IntMap.filter (\case LBus {} -> True; Wire {} -> False) links
 
-  writeIORef activeListRef $ filter (\u -> not $ elem (unitOutput u) texOuts) activeList
+  writeIORef activeListRef $ filter (\u -> unitOutput u `notElem` texOuts) activeList
 
   -- 2. For each unit with multiple output paths, ennumerate all paths which lead to
   --    unique texture outputs (the cut links/wires).
@@ -121,7 +113,7 @@ partition scUnits = do
   --        remove from active list;
   --        restart 2.
   --      else continue
-  whileM_ (fmap ((> 0).length) $ readIORef activeListRef) $ do
+  whileM_ (not . null <$> readIORef activeListRef) $ do
     activeList' <- readIORef activeListRef
     let multiOutUnits = flip filter activeList' $ \u ->
           case IntMap.lookup (unitOutput u) links of
@@ -129,7 +121,7 @@ partition scUnits = do
             _ -> False
         len = length multiOutUnits
 
-    modifyIORef activeListRef $ filter (\u -> elem u multiOutUnits)
+    modifyIORef activeListRef $ filter (`elem` multiOutUnits)
 
     index <- newIORef 0
     shouldContinue <- newIORef (len > 0)
@@ -147,17 +139,15 @@ partition scUnits = do
           -- ensure no duplicate wire IDs are in the resultant list
           pathsToTextureOutputs = nub $ traverseWires outWire unitsMap links' []
 
-      if length pathsToTextureOutputs > 1 then
+      when (length pathsToTextureOutputs > 1) $
         let Wire _ src dests = links' IntMap.! outWireID
             newLinks = IntMap.insert outWireID (LBus outWireID src dests) links'
         in do
           writeIORef linksRef newLinks
           modifyIORef activeListRef $ filter (/= u)
           writeIORef shouldContinue False
-      else
-        return ()
 
-  result <- readIORef linksRef >>= return.(groupUnitsInSubGraphs unitsMap)
+  result <- readIORef linksRef <&> groupUnitsInSubGraphs unitsMap
   pPrint result
   return result
   where
@@ -173,10 +163,7 @@ traverseWires :: Link -> IntMap Unit -> IntMap Link -> [UnitID] -> [UnitID]
 traverseWires (LBus _ src _) _ _ texOuts = src:texOuts
 traverseWires (Wire _ _ [])  _ _ texOuts = texOuts
 traverseWires (Wire _ _ dests) units links texOuts =
-  let wires = map (links IntMap.!) -- Links
-            $ map (unitOutput)       -- wire IDs
-            $ map (units IntMap.!) -- units
-            $ dests
+  let wires = map ((links IntMap.!) . unitOutput . (units IntMap.!)) dests
   in  foldr (\w -> traverseWires w units links) texOuts wires
 
 
@@ -189,10 +176,10 @@ groupUnitsInSubGraphs units links =
       --    converge on either an output with no further wires or a specific LBus?)
       -- ii. do that for all units
       unitPathDests = flip map unitList $ \(_, u) ->
-                        unitOutput u                           -- :: WireID
-                        |> (\wire -> IntMap.lookup wire links) -- :: Link
-                        |> findDestination u                   -- :: Unit
-                        |> \dest -> (u, dest)                  -- :: (Unit, Unit)
+                        unitOutput u               -- :: WireID
+                        |> (`IntMap.lookup` links) -- :: Link
+                        |> findDestination u       -- :: Unit
+                        |> \dest -> (u, dest)      -- :: (Unit, Unit)
       -- iii. group units which end up at the same place
       unitGroups = unitPathDests
                    |> sortOn (unitID.snd)
@@ -214,7 +201,7 @@ groupUnitsInSubGraphs units links =
       graph
       |> concatMap (unitInputs.fst)
       |> filter (\l -> case IntMap.lookup l links of
-                         Just (LBus _ _ _) -> True
+                         Just (LBus {}) -> True
                          _ -> False)
       |> map (links IntMap.!)
       |> nub

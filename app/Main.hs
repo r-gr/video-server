@@ -5,7 +5,6 @@ import Prelude (putStrLn)
 import RIO
 
 import Options.Applicative
-import Data.Semigroup ((<>))
 
 import Server (runServer)
 import Types (CmdLineOpts(..))

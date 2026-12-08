@@ -13,15 +13,12 @@ import qualified RIO.Map as Map
 import RIO.Partial (fromJust)
 
 import qualified Control.Concurrent.STM as STM
-import Data.Foldable (forM_)
-import Data.IntMap (IntMap)
 import qualified Data.IntMap.Strict as IntMap
 import qualified Data.Map.Strict as Map
 import Foreign.Ptr (nullPtr)
 import Graphics.Rendering.OpenGL (($=))
 import qualified Graphics.Rendering.OpenGL as GL
 import qualified Graphics.UI.GLFW as GLFW
-import Text.Pretty.Simple (pPrint)
 
 import GLUtils
 import Playback
@@ -87,7 +84,7 @@ render = ask >>= \env -> liftIO $ do
     --        when texture objects are bound to the texture units for the shader
     --        programs.
     let texUnitMin = 1
-        texUnitMax = (fromIntegral $ rsMaxTexUnits env) - 1
+        texUnitMax = fromIntegral (rsMaxTexUnits env) - 1
     textureUnits <- newIORef $ map GL.TextureUnit [texUnitMin..texUnitMax]
 
     let shaderState = ShaderState { ssShaderProgram = shaderProgram
@@ -119,7 +116,7 @@ render = ask >>= \env -> liftIO $ do
     runRIO shaderState $ forM_ delBufs displayDelBuf
 
     writeIORef (wsPlayers ws) $
-      players' |> filter (isJust) |> map (fromJust) |> Map.fromList
+      players' |> filter isJust |> map fromJust |> Map.fromList
 
     let Bus out _ = if outWire == (-1) then rsDefaultOutBus env
                                        else buses Map.! (nID, outWire)
@@ -145,14 +142,14 @@ render = ask >>= \env -> liftIO $ do
   GL.currentProgram $= Just (rsScreenShader env)
 
   -- Unbind any texture units
-  let texUnitMax    = (fromIntegral $ rsMaxTexUnits env) - 1
+  let texUnitMax    = fromIntegral (rsMaxTexUnits env) - 1
       textureUnits' = map GL.TextureUnit [0..texUnitMax]
   forM_ textureUnits' $ \t -> do GL.activeTexture $= t
                                  GL.textureBinding GL.Texture2D $= Nothing
   GL.activeTexture $= GL.TextureUnit 0
 
   GL.bindVertexArrayObject $= Just (rsVAO env)
-  GL.activeTexture $= (GL.TextureUnit 0)
+  GL.activeTexture $= GL.TextureUnit 0
   GL.textureBinding GL.Texture2D $= Just outBusTObj
   GL.drawElements GL.Triangles 6 GL.UnsignedInt nullPtr
 
@@ -172,13 +169,13 @@ render = ask >>= \env -> liftIO $ do
     applyUniformUpdates :: [(UnitID, Int)] -> [UnitData] -> RIO ShaderState ()
     applyUniformUpdates _done [] = return ()
     applyUniformUpdates done (u:us) = let uID = uDataUnitID u; uIn = uDataInput u in
-      if elem (uID, uIn) done then
+      if (uID, uIn) `elem` done then
         applyUniformUpdates done us
       else do
         let gID  = uDataNodeID u
             name = uniformName gID uID uIn
 
-        shaderProgram <- ask >>= return . ssShaderProgram
+        shaderProgram <- ask <&> ssShaderProgram
 
         -- TODO: this attempts to set the uniform regardless of whether it
         --       exists within this shader program. Given that attempting to set
@@ -219,7 +216,7 @@ compile subGraph@(SubGraph units _ _) = ask >>= \env -> liftIO $ do
 
 
 recurseNodeTree :: IntMap Node -> [(NodeID, ShaderProgram)]
-recurseNodeTree nodeTree = IntMap.foldrWithKey recurseNodes [] nodeTree
+recurseNodeTree = IntMap.foldrWithKey recurseNodes []
   where
     recurseNodes :: NodeID -> Node -> [(NodeID, ShaderProgram)] -> [(NodeID, ShaderProgram)]
     recurseNodes nID node shaderProgs =

@@ -7,9 +7,8 @@ import Prelude (putStrLn)
 import RIO
 
 import Control.Concurrent (forkFinally, forkOS, killThread)
-import Control.Monad (forever, forM_)
 import Control.Monad.Loops (whileM_)
-import Data.Aeson
+import qualified Data.Aeson as JSON
 import qualified Data.ByteString.Char8 as C
 import Data.ByteString.Lazy.Char8 (fromStrict, toStrict)
 import qualified Data.IntMap.Strict as IntMap
@@ -23,6 +22,7 @@ import Types
 import Window
 
 
+{-# NOINLINE children #-}
 children :: MVar [MVar ()]
 children = unsafePerformIO (newMVar [])
 
@@ -85,18 +85,20 @@ runServer opts = withContext $ \ctx -> do
     forever $ do
       rawMsg <- receive sock
       let msg = removeNullChar rawMsg
-          mbMsg = decode' (fromStrict msg) :: Maybe ExternalMsg
+          mbMsg = JSON.decode' (fromStrict msg) :: Maybe ExternalMsg
 
       case mbMsg of
         Nothing -> putStrLn "*** Error: Invalid JSON received."
-        Just m  -> atomically $ writeTBQueue msgQIn (External m)
+        Just m  -> do
+          putStrLn (show m)
+          atomically $ writeTBQueue msgQIn (External m)
 
   {- Read messages from the out queue and send them over IPC to scsynth.
   -}
   sendThread <- forkChildIO $ withSocket ctx Push $ \sock -> do
     bind sock $ responseSock opts -- "ipc://@scvid_responses"
     forever $ do
-      msg <- atomically $ readTBQueue msgQOut >>= return.toStrict.encode
+      msg <- atomically $ readTBQueue msgQOut <&> toStrict . JSON.encode
       send sock [] msg
 
   -- use the BangPatterns language extensions to force shader files to be read
@@ -125,7 +127,7 @@ runServer opts = withContext $ \ctx -> do
 
   {- Handle any messages added to the message queue.
   -}
-  whileM_ (fmap not $ readIORef serverExit) $ do
+  whileM_ (not <$> readIORef serverExit) $ do
     result <- race (readMVar serverExitMVar) (atomically $ readTBQueue msgQIn)
 
     case result of

@@ -77,20 +77,19 @@ newWindow sock msgQIn msgQOut winID width height =
     threadID        <- forkIO $ forever $ runRIO initWindowState receiveDataMsg
 
     -- main render loop
-    whileM_ (fmap not $ readIORef shouldExit) $ do
+    whileM_ (not <$> readIORef shouldExit) $ do
       wsc <- GLFW.windowShouldClose window
 
       -- set window title to current FPS
       -- TODO: handle case where getTime returns Nothing
-      currentTime <- GLFW.getTime >>= return.fromJust
+      currentTime <- GLFW.getTime <&> fromJust
       modifyIORef' numFrames (+ 1.0)
       lastTime' <- readIORef lastTime
-      if currentTime - lastTime' >= 1.0 then do
+      when (currentTime - lastTime' >= 1.0) $ do
         numFrames' <- readIORef numFrames
         setWindowTitle window $ numFrames' / (currentTime - lastTime')
         writeIORef numFrames 0.0
         writeIORef lastTime currentTime
-      else return ()
 
       if wsc then do
         windowState <- readIORef stateRef
@@ -154,7 +153,7 @@ closeWindow = ask >>= \env -> liftIO $ do
   forM_ (IntMap.toList videos) $ freeVideoResources . snd
   cleanupPlayers players
 
-  modifyIORef' (wsShouldExit env) (\_-> True)
+  modifyIORef' (wsShouldExit env) (const True)
   where
     cleanupPlayers players =
       let basicPlayers = Map.toList players
@@ -265,7 +264,7 @@ processCommands = do
       -}
       GraphNew gID gUnits -> liftIO $ do
         let glUGenNames = map shaderName ugenShaderFns
-            glUnits = filter (\u -> elem (scUnitName u) glUGenNames) gUnits
+            glUnits = filter (\u -> scUnitName u `elem` glUGenNames) gUnits
 
         -- putStrLn $ "*** Debug: glUGenNames = " ++ (show glUGenNames)
 
@@ -312,8 +311,8 @@ processCommands = do
         putStrLn $ "*** Info: DelBufNew - allocating new delay buffer, id = "+|bID|+", length = "+|bLen|+""
 
         assignmentTVar <- newIORef []
-        delBuf <- Seq.replicateM (bLen + 1) (setupFramebuffer w h >>= return . (uncurry Bus))
-                  >>= return . (DelBuf bID assignmentTVar)
+        delBuf <- Seq.replicateM (bLen + 1) (setupFramebuffer w h <&> uncurry Bus)
+                  <&> DelBuf bID assignmentTVar
 
         modifyIORef' (wsDelBufs env) $ IntMap.insert bID delBuf
 
@@ -368,12 +367,9 @@ applyUpdates = do
           Nothing -> return ()
           Just db -> do
             assignments <- readIORef $ dbAssignments db
-            let assignmentExists = elem assignment assignments
+            let assignmentExists = assignment `elem` assignments
 
-            if not assignmentExists then
-              modifyIORef' (dbAssignments db) $ (:) assignment
-            else
-              return ()
+            unless assignmentExists $ modifyIORef' (dbAssignments db) $ (:) assignment
 
 
       WUDelBufWr nID bufID wireID -> do
@@ -395,14 +391,11 @@ applyUpdates = do
         case IntMap.lookup imgID images of
           Nothing  -> return ()
           Just img -> do
-            let assignments = (iAssignments img)
-                assignmentExists = elem assignment assignments
+            let assignments = iAssignments img
+                assignmentExists = assignment `elem` assignments
 
-            if not assignmentExists then
-              modifyIORef' (wsImages env) $
+            unless assignmentExists $ modifyIORef' (wsImages env) $
                 IntMap.insert imgID (img { iAssignments = assignment : assignments })
-            else
-              return ()
 
 
       WUPlayVid vidID assignment rate loop -> do
@@ -504,5 +497,5 @@ deletePlayers (playersMap, playersToDelete) = do
                                 Nothing  -> return ()
                                 Just pts -> odptCleanupFFmpeg pts
   return $ playersToDelete
-         |> map (\(_, p) -> p)
-         |> foldr (\p m -> Map.delete (playerAssignment p) m) playersMap
+         |> map snd
+         |> foldr (Map.delete . playerAssignment) playersMap

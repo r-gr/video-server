@@ -13,15 +13,12 @@ module Shader
 
 import MyPrelude
 import RIO
-import RIO.ByteString (ByteString)
 import RIO.List
 import RIO.List.Partial
 import qualified RIO.Text as Text
 
-import Control.Monad (forM)
 import qualified Data.ByteString.Char8 as C
 import Data.FileEmbed (embedDir, embedFile)
-import Data.List (nub)
 import Data.List.Split (splitOneOf)
 import Data.List.Utils (endswith)
 import System.Directory
@@ -37,11 +34,10 @@ data Shader = Shader { shaderName :: Text
                      } deriving (Show)
 
 
--- {-# NOINLINE ugenShaderFns #-}
-{-# INLINE ugenShaderFns #-}
+{-# NOINLINE ugenShaderFns #-}
 ugenShaderFns :: [Shader]
 ugenShaderFns = unsafePerformIO $ do
-  shaders <- catchIOError loadUGensFromAppDir $ \_e -> (return embeddedShaders)
+  shaders <- catchIOError loadUGensFromAppDir $ \_e -> return embeddedShaders
   if length shaders < length embeddedShaders
     then return embeddedShaders
     else return shaders
@@ -51,7 +47,7 @@ ugenShaderFns = unsafePerformIO $ do
       appDir       <- getXdgDirectory XdgData "SuperCollider-AV/UGens"
       appDirExists <- doesDirectoryExist appDir
       if appDirExists then do
-        files <- listDirectory appDir >>= return . (filter (endswith ".frag"))
+        files <- listDirectory appDir <&> filter (endswith ".frag")
         putStrLn "*** Debug: reading UGen shader functions from XdgData dir"
         forM files $ \f -> do
           contents <- readFileUtf8 f
@@ -96,7 +92,7 @@ parseFnSig glslFn =
   |> Text.unpack -- TODO: avoid conversion to String and back
   |> splitOneOf "(), "
   |> map Text.pack
-  |> filter (not . (flip elem) ["", "in", "out", "inout"])
+  |> filter (not . flip elem ["", "in", "out", "inout"])
   |> argTypes
   where
     argTypes [] = []
@@ -130,9 +126,9 @@ fsUniforms :: [Link] -> Graph -> Text
 fsUniforms inputs graph = Text.append (inputBusUniforms inputs) (graphUniforms graph)
   where
     inputBusUniforms :: [Link] -> Text
-    inputBusUniforms ins = Text.pack $ flip concatMap ins $ \i ->
-      case i of LBus wireID _ _ -> "uniform sampler2D u_Bus_Local_"+|wireID|+";\n"
-                Wire _      _ _ -> ""
+    inputBusUniforms ins = Text.pack $ flip concatMap ins $ \case
+      LBus wireID _ _ -> "uniform sampler2D u_Bus_Local_"+|wireID|+";\n"
+      Wire {}         -> ""
 
     graphUniforms :: Graph -> Text
     graphUniforms units =
@@ -144,18 +140,18 @@ fsUniforms inputs graph = Text.append (inputBusUniforms inputs) (graphUniforms g
       let inWires = unitInputs unit
           args = getShaderInputs $ unitName unit
           signalInputs = map (\(i, glslType, _w) -> (i, glslType))
-                       $ filter (\(_i, _type, w) -> notElem w outWires && (notElem w $ lBusIDs inputs))
+                       $ filter (\(_i, _type, w) -> notElem w outWires && notElem w (lBusIDs inputs))
                        $ zip3 [0::Int ..] args inWires
       in  Text.concat $ flip map signalInputs $ \(i, glslType) ->
             "uniform "+|glslType|+" in_Graph_"+|unitNodeID unit|+"_Unit_"+|unitID unit|+"_"+|i|+";\n"
 
 
 fsFunctions :: Graph -> Text
-fsFunctions = Text.concat.(map getShaderFn).nub.(map unitName)
+fsFunctions = Text.concat . map getShaderFn . nub . map unitName
 
 
 fsMain :: [Link] -> Maybe Link -> Graph -> Text
-fsMain inputs output graph = graphCode graph
+fsMain inputs output = graphCode
   where
     graphCode :: Graph -> Text
     graphCode units =
@@ -173,7 +169,7 @@ fsMain inputs output graph = graphCode graph
           --   but if output isJust then the src unit of the SubGraph's LBus should
           --   output to FragColor
           assignment = case output of
-            Just (LBus _ src _) -> if (unitID unit) == src
+            Just (LBus _ src _) -> if unitID unit == src
               then       "    FragColor = " :: Text
               else       "    "+|fnType name|+" Graph_"+|unitNodeID unit|+"_Wire_"+|wireID|+" = "
             _ -> case name of
@@ -191,9 +187,9 @@ fsMain inputs output graph = graphCode graph
         inputList uName inWires =
           case inWires of
             [] -> ""
-            [(i, w)] -> if elem w outWires && (notElem w $ lBusIDs inputs) then
+            [(i, w)] -> if elem w outWires && notElem w (lBusIDs inputs) then
                           "Graph_"+|unitNodeID unit|+"_Wire_"+|w|+""
-                        else if (elem w $ lBusIDs inputs) && isJust (partitionOn uName) then
+                        else if elem w (lBusIDs inputs) && isJust (partitionOn uName) then
                           "u_Bus_Local_"+|w|+""
                         else if elem w $ lBusIDs inputs then
                           "texture(u_Bus_Local_"+|w|+", TexCoord)"
@@ -232,4 +228,4 @@ fnType name =
 
 
 lBusIDs :: [Link] -> [WireID]
-lBusIDs = (map linkID).(filter isLBus)
+lBusIDs = map linkID . filter isLBus

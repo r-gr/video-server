@@ -18,48 +18,23 @@
 # resolver: ./custom-snapshot.yaml
 # resolver: https://example.com/snapshots/2018-01-01.yaml
 # resolver: lts-12.21
-# resolver: lts-13.26
-resolver: lts-18.28
+resolver: lts-20.26
 
 # Support building against musl libc rather than glibc. The GHC version below
 # must match the GHC version used by the above resolver.
 # setup-info:
 #   ghc:
 #     linux64-ncurses6:
-#       8.6.5:
-#         url: "https://github.com/redneb/ghc-alt-libc/releases/download/ghc-8.6.5-musl/ghc-8.6.5-x86_64-unknown-linux-musl.tar.xz"
+#       9.2.8:
+#         url: "https://github.com/redneb/ghc-alt-libc/releases/download/ghc-9.2.8-musl/ghc-9.2.8-x86_64-unknown-linux-musl.tar.xz"
 
-# User packages to be built.
-# Various formats can be used as shown in the example below.
-#
-# packages:
-# - some-directory
-# - https://example.com/foo/bar/baz-0.0.2.tar.gz
-# - location:
-#    git: https://github.com/commercialhaskell/stack.git
-#    commit: e7b331f14bcffb8367cd58fbfc8b40ec7642100a
-# - location: https://github.com/commercialhaskell/stack/commit/e7b331f14bcffb8367cd58fbfc8b40ec7642100a
-#  subdirs:
-#  - auto-update
-#  - wai
-packages:
-- .
 # Dependency packages to be pulled from upstream that are not in the resolver
 # using the same syntax as the packages field.
 # (e.g., acme-missiles-0.3)
 extra-deps:
-- ffmpeg-light-0.12.2.2
-- fmt-0.6.1.1
-# # hsdev dependencies (SublimeText integration)
-# - haddock-api-2.20.0
-# - haddock-library-1.6.0
-# - haskell-names-0.9.4
-# - hdocs-0.5.3.1
-# - hformat-0.3.3.1
-# - simple-log-0.9.10
-# - text-region-0.3.1.0
+- ffmpeg-light-0.14.1
 
-allow-newer: true
+allow-newer: false
 
 # Override default flag values for local packages and extra-deps
 # flags: {}
@@ -76,7 +51,7 @@ build:
   executable-profiling: false
 
 # Control whether we use the GHC we find on the path
-# system-ghc: true
+system-ghc: true
 #
 # Require a specific version of stack, using version ranges
 # require-stack-version: -any # Default
@@ -87,8 +62,8 @@ build:
 # arch: x86_64
 #
 # Extra directories used by stack for building
-# extra-include-dirs: [/path/to/dir]
-# extra-lib-dirs: [/path/to/dir]
+# extra-include-dirs: [/usr/include/ffmpeg3.4]
+# extra-lib-dirs: [/usr/lib/ffmpeg3.4]
 #
 # Allow a newer minor version of GHC than the snapshot specifies
 # compiler-check: newer-minor

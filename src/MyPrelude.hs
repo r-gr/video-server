@@ -5,7 +5,7 @@ module MyPrelude ( module MyPrelude
                  , PPrint.pPrint
                  ) where
 
-import qualified Prelude as Prelude
+import qualified Prelude
 import qualified RIO.List.Partial as List'
 import RIO.Seq (Seq)
 import qualified RIO.Seq as Seq
@@ -36,11 +36,11 @@ class Rotatable a where
   rotate :: a -> a
 
 instance Rotatable (Seq a) where
-  rotate s@(Seq.Empty)           = s
+  rotate s@Seq.Empty             = s
   rotate s@(Seq.Empty Seq.:|> _) = s
   rotate   (xs Seq.:|> end)      = end Seq.<| xs
 
 instance Rotatable [a] where
   rotate []  = []
   rotate [x] = [x]
-  rotate xs  = (List'.last xs) : (List'.init xs)
+  rotate xs  = List'.last xs : List'.init xs

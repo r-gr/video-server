@@ -1,5 +1,5 @@
 name:                video-server
-version:             0.2.0.0
+version:             0.2.1
 github:              "r-gr/video-server"
 license:             BSD3
 author:              "Rory Green"
@@ -8,7 +8,7 @@ copyright:           "2019 Rory Green"
 
 extra-source-files:
 - README.md
-- ChangeLog.md
+- CHANGELOG.md
 
 # Metadata used when publishing your package
 # synopsis:            Short description of your package
@@ -62,59 +62,36 @@ executables:
     - -threaded
     - -rtsopts
     - -with-rtsopts=-N
-    - -Wall
-    - -Wcompat
-    - -Widentities
-    - -Wincomplete-record-updates
-    # - -Wincomplete-uni-patterns
-    # - -Wpartial-fields
-    - -Wredundant-constraints
-    - -Werror=missing-fields
     dependencies:
     - video-server
 
+ghc-options:
+- -Wall
+- -Wcompat
+- -Widentities
+- -Wincomplete-record-updates
+# - -Wincomplete-uni-patterns
+# - -Wpartial-fields
+- -Wredundant-constraints
+- -Werror=missing-fields
+
+language: GHC2021
+
 default-extensions:
-# - AutoDeriveTypeable  # -XAutoDeriveTypeable is deprecated: Typeable instances are created automatically for all types since GHC 8.2.
-- BangPatterns
-- BinaryLiterals
-- ConstraintKinds
+- DuplicateRecordFields
+# commercialhaskell's recommended extensions (that aren't part of GHC2021):
 - DataKinds
 - DefaultSignatures
-- DeriveDataTypeable
-- DeriveFoldable
-- DeriveFunctor
-- DeriveGeneric
-- DeriveTraversable
-- DoAndIfThenElse
-# NOTE: the following isn't one of commericalhaskell's recommended extensions
-- DuplicateRecordFields
-#
-- EmptyDataDecls
-- ExistentialQuantification
-- FlexibleContexts
-- FlexibleInstances
 - FunctionalDependencies
 - GADTs
-- GeneralizedNewtypeDeriving
-- InstanceSigs
-- KindSignatures
 - LambdaCase
 # - MonadFailDesugaring  # -XMonadFailDesugaring is deprecated: MonadFailDesugaring is now the default behavior
-- MultiParamTypeClasses
 - MultiWayIf
-- NamedFieldPuns
 - NoImplicitPrelude
 - OverloadedStrings
 - PartialTypeSignatures
-- PatternGuards
-- PolyKinds
-- RankNTypes
 - RecordWildCards
-- ScopedTypeVariables
-- StandaloneDeriving
-- TupleSections
 - TypeFamilies
-- TypeSynonymInstances
 - ViewPatterns
 
 #tests:

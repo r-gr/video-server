@@ -1,17 +1,17 @@
 # video-server
 
-- [What?](#what-is-it)
-- [Why?](#why-is-it)
-- [How?](#how-is-it)
+- [What?](#what)
+- [Why?](#why)
+- [How?](#how)
 - [Building and installation](#building-and-installation)
 - [Technical details](#what-is-it-the-full-technical-description)
 - [Contributing](#contributing)
 
-## What is it?
+## What?
 
 ### as a short description
 
-Software which lets you creatively play back, synthesise and manipulate video
+Software that lets you creatively play back, synthesise and manipulate video
 material in real-time using a live-coding programming language and/or external
 controllers (e.g. MIDI controllers).
 
@@ -28,7 +28,7 @@ Jitter.
 
 ### in technical terms
 
-A standalone program which receives messages over IPC or TCP sockets telling the
+A standalone program that receives messages over IPC or TCP sockets telling the
 program what video synthesis, video playback, or video transformation operations
 to perform, the result of which it outputs to a window. The parameters of these
 operations can be received at a very high rate with low latency, meaning that
@@ -38,32 +38,45 @@ parameters.
 It uses the FFmpeg library to read a large range of video formats and uses
 OpenGL to utilise GPU hardware to perform video operations.
 
-## Why is it?
+## Why?
 
 It exists
 
 - for live creative video processing, audiovisual composition, music and data
   visualisation;
-- as an alternative to other software which exists in a similar space, such as
+- as an alternative to other software that exists in a similar space, such as
   parts of Cycling '74's Max/MSP/Jitter;
 - as a fun, live, interactive alternative to the slow, offline workflows of
   non-real-time video editors;
 - as an experiment in using a live-coding and textual programming interface for
   creative video processing.
 
-## How is it?
+## How?
 
-Good, thanks.
+Fine, thanks.
 
 ## Building and installation
 
 To build the video server you need the [Haskell tool
 Stack](https://docs.haskellstack.org/en/stable/README/) installed. There are
 also a few libraries on which it depends such as [ZeroMQ
-4.x](https://zeromq.org/), [FFmpeg](https://ffmpeg.org/) and
+4.x](https://zeromq.org/), [FFmpeg (v3.1-3.4)](https://ffmpeg.org/) and
 [GLFW](https://www.glfw.org/) -- these will need to be installed in a location
 the compiler can find (on Linux, installing them with the system package manager
 should work).
+
+> [!WARNING]
+> The supported versions of FFmpeg (v3.1 - v3.4) are very outdated. This is
+> unfortunately due to the
+> [ffmpeg-light](https://hackage.haskell.org/package/ffmpeg-light) library used
+> in this project being unmaintained. Building agaist the ffmpeg installed with
+> your system package manager will likely result in build errors.
+>
+> You'll either need to fetch and older supported version from the
+> [FFmpeg release archive](https://ffmpeg.org/releases/) and build it from
+> source, or see if your package manager distributes older versions (e.g. the
+> AUR on Arch Linux has an
+> [ffmpeg3.4](https://aur.archlinux.org/packages/ffmpeg3.4) package).
 
 Download this repository's source code, then in the root folder of the
 repository, run
