@@ -45,8 +45,8 @@ displayDelBuf delBuf = case dbBuses delBuf of
 
 
 play :: Player -> RIO ShaderState (Maybe Player)
-play (PlayVid bp) = basicPlayback bp >>= return . (fmap PlayVid)
-play (VidRd ph)   = playbackHead ph  >>= return . (fmap VidRd)
+play (PlayVid bp) = basicPlayback bp <&> fmap PlayVid
+play (VidRd ph)   = playbackHead ph <&> fmap VidRd
 
 
 
@@ -146,7 +146,7 @@ basicPlayback player = do
           currentTime    = (-) <$> glCurrentTime <*> startTime
           framerate      = imptFps playbackTools
           frameInterval  = 1 / (framerate * rate)
-          scheduledFrame = fromMaybe 0 $ floor <$> (/ frameInterval) <$> currentTime
+          scheduledFrame = maybe 0 (floor . (/ frameInterval)) currentTime
           currentFrame   = imptCurrentFrame playbackTools
           framesRef      = vFrames videoData
           numFrames      = vNumFrames videoData
@@ -158,7 +158,7 @@ basicPlayback player = do
          | scheduledFrame <= currentFrame -> do
              _ <- bindTexture' (fst $ frames V'.! currentFrame) (fromJust mbTexLocation)
              return $ Just player
-         | (scheduledFrame > numFrames - 1) && (not loop) -> return Nothing
+         | (scheduledFrame > numFrames - 1) && not loop -> return Nothing
          | scheduledFrame > numFrames - 1 -> do -- loop back to start
              let currentFrame' = scheduledFrame `mod` numFrames
                  (frameTObj, _) = frames V'.! currentFrame'
@@ -196,7 +196,7 @@ basicPlayback player = do
           currentTime    = (-) <$> glCurrentTime <*> startTime
           framerate      = odptFps playbackTools
           frameInterval  = 1 / (framerate * rate)
-          scheduledFrame = fromMaybe 0 $ floor <$> (/ frameInterval) <$> currentTime
+          scheduledFrame = maybe 0 (floor . (/ frameInterval)) currentTime
           currentFrame   = odptCurrentFrame playbackTools
 
       mbTexLocation <- getUniformLocation (bpAssignment player)
@@ -228,7 +228,7 @@ basicPlayback player = do
 
     maybeLoopVideo :: [Bool] -> Bool -> GL.TextureObject -> RIO ShaderState (Maybe BasicPlayer)
     maybeLoopVideo skipFrameResults shouldLoop tObj
-      | shouldLoop = beginOnDiskPlayback (Just tObj) (length.(filter not) $ skipFrameResults)
+      | shouldLoop = beginOnDiskPlayback (Just tObj) (length . filter not $ skipFrameResults)
       | otherwise  = let pts = fromJust $ bpOnDiskPlaybackTools player
                      in  do liftIO $ odptCleanupFFmpeg pts
                             liftIO $ GL.deleteObjectName . odptTextureObject $ pts

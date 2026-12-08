@@ -4,3 +4,4 @@ video-server.cabal
 *~
 .DS_Store
 .vscode/
+mise.local.toml

@@ -10,13 +10,10 @@ import RIO
 import qualified RIO.Map as Map
 import qualified RIO.Seq as Seq
 
-import Data.Binary (Get)
 import Data.Binary.Get
-import Data.ByteString (ByteString)
 import qualified Data.ByteString as ByteString
 import qualified Data.ByteString.Char8 as C
 import Data.ByteString.Lazy (fromStrict)
-import Data.Int (Int32)
 import qualified Data.IntMap.Strict as IntMap
 import System.ZMQ4 (receive)
 
@@ -139,13 +136,11 @@ receiveDataMsg = ask >>= \env -> liftIO $ do
       case IntMap.lookup imgID images' of
         Nothing  -> return ()
         Just img -> do
-          let assignments = (iAssignments img)
-              assignmentExists = elem assignment assignments
+          let assignments = iAssignments img
+              assignmentExists = assignment `elem` assignments
 
-          if not assignmentExists then
+          unless assignmentExists $
             pushUpdate updateQueue $ WUAssignImage imgID assignment
-          else
-            return ()
 
 
     VidRdMsg (RawVidRd uIn16 gID32 uID32 vidID32 vPhase) -> do
@@ -183,12 +178,10 @@ receiveDataMsg = ask >>= \env -> liftIO $ do
         Nothing -> return ()
         Just db -> do
           assignments <- readIORef $ dbAssignments db
-          let assignmentExists = elem assignment assignments
+          let assignmentExists = assignment `elem` assignments
 
-          if not assignmentExists then
+          unless assignmentExists $
             pushUpdate updateQueue $ WUDelBufRd bufID assignment
-          else
-            return ()
 
 
     DelBufWrMsg (RawDelBufWr _uIn16 gID32 _uID32 bufID32 wireID32) -> do

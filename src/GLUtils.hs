@@ -19,14 +19,12 @@ module GLUtils
 
 import MyPrelude
 import RIO
-import RIO.Partial
 import RIO.List.Partial
 import qualified RIO.Text as Text
 
 import qualified Codec.FFmpeg as F
-import Codec.Picture
+import qualified Codec.Picture as JP -- JP: JuicyPixels
 import Control.Monad.Loops (whileM)
-import Data.ByteString (ByteString)
 import qualified Data.Vector as V
 import qualified Data.Vector.Storable as SV
 import Foreign.Marshal.Array (withArray)
@@ -160,7 +158,7 @@ setupGeometry = do
 
 setupFramebuffer :: Int-> Int -> IO (GL.FramebufferObject, GL.TextureObject)
 setupFramebuffer width height = do
-  framebuffer <- GL.genObjectName :: IO (GL.FramebufferObject)
+  framebuffer <- GL.genObjectName :: IO GL.FramebufferObject
   GL.bindFramebuffer GL.Framebuffer $= framebuffer
 
   GL.activeTexture $= GL.TextureUnit 0
@@ -178,11 +176,10 @@ setupFramebuffer width height = do
     GL.Texture2D textureColorbuffer 0
 
   fbStatus <- GL.framebufferStatus GL.Framebuffer
-  if fbStatus /= GL.Complete then
-    putStrLn "*** Errror: Framebuffer is not complete"
+  when (fbStatus /= GL.Complete) $
     -- TODO: actually deal with this case where the framebuffer isn't complete
     --       for whatever reason.
-  else return ()
+    putStrLn "*** Errror: Framebuffer is not complete"
 
   GL.bindFramebuffer GL.Framebuffer $= GL.defaultFramebufferObject
   return (framebuffer, textureColorbuffer)
@@ -192,7 +189,7 @@ setupFramebuffer width height = do
 setFloatUniform :: GL.Program -> Text -> Float -> IO ()
 setFloatUniform shaderProgram uName floatValue = do
   uniformLoc <- GL.get $ GL.uniformLocation shaderProgram $ Text.unpack uName
-  if uniformLoc >= (GL.UniformLocation 0) then do
+  if uniformLoc >= GL.UniformLocation 0 then do
     GL.uniform uniformLoc $= floatValue
   else do
     -- putStrLn $ "*** DEBUG: uniform "+|uName|+" is not in this shader program ("+||shaderProgram||+")"
@@ -200,7 +197,7 @@ setFloatUniform shaderProgram uName floatValue = do
 
 
 
-initialiseFFmpeg :: FilePath -> IO ( FrameGrabber PixelRGBA8, IO () )
+initialiseFFmpeg :: FilePath -> IO ( FrameGrabber JP.PixelRGBA8, IO () )
 initialiseFFmpeg videoFile = do
   -- putStrLn $ "*** Info: Initialising FFmpeg for \"" ++ videoFile ++ "\""
   F.initFFmpeg
@@ -211,13 +208,13 @@ initialiseFFmpeg videoFile = do
 
 newImageTexture :: Int -> FilePath -> IO (Either String ImageTexture)
 newImageTexture imgID iPath = do
-  result <- readImage iPath
+  result <- JP.readImage iPath
   case result of
     Left str ->
       return $ Left $ "could not load image at \""+|iPath|+"\": "+|str|+""
     Right dynamicImg -> do
       textureObject <- setupTexture
-      let imageRGBA8 = convertRGBA8 dynamicImg
+      let imageRGBA8 = JP.convertRGBA8 dynamicImg
       writeImageToTexture textureObject imageRGBA8
       putStrLn $ "*** Debug: new image texture ID = "+|imgID|+""
       return $ Right $ ImageTexture { iTexObj      = textureObject
@@ -235,10 +232,10 @@ freeVideoResources = \case
 
 
 
-writeImageToTexture :: GL.TextureObject -> Image PixelRGBA8 -> IO ()
+writeImageToTexture :: GL.TextureObject -> JP.Image JP.PixelRGBA8 -> IO ()
 writeImageToTexture textureObject image = do
-  let texWidth  = fromIntegral $ imageWidth  image
-      texHeight = fromIntegral $ imageHeight image
+  let texWidth  = fromIntegral $ JP.imageWidth  image
+      texHeight = fromIntegral $ JP.imageHeight image
 
   -- bind texture (it shouldn't matter what texture unit is active right now)
   GL.activeTexture $= GL.TextureUnit 0
@@ -249,7 +246,7 @@ writeImageToTexture textureObject image = do
   GL.textureBorderColor GL.Texture2D $= GL.Color4 0.0 0.0 0.0 0.0
   -- set texture filtering parameters
   GL.textureFilter GL.Texture2D $= ((GL.Linear', Just GL.Linear'), GL.Linear')
-  SV.unsafeWith (imageData image) $ \ptr ->
+  SV.unsafeWith (JP.imageData image) $ \ptr ->
     GL.texImage2D GL.Texture2D GL.NoProxy 0 GL.RGBA8
       (GL.TextureSize2D texWidth texHeight) 0
       (GL.PixelData GL.RGBA GL.UnsignedByte ptr)
@@ -281,15 +278,15 @@ loadVideo videoID videoPath = do
   (getFrame, cleanup) <- initialiseFFmpeg videoPath
   stop <- newIORef False
 
-  frames <- whileM (fmap not $ readIORef stop) $ do
+  frames <- whileM (not <$> readIORef stop) $ do
     textureObject <- setupTexture
     frame <- getFrame
     case frame of
       Nothing -> writeIORef stop True >> cleanup >> return Nothing
 
       Just (imageRGBA8, frameTimestamp) -> do
-        let imgWidth  = fromIntegral $ imageWidth  imageRGBA8
-            imgHeight = fromIntegral $ imageHeight imageRGBA8
+        let imgWidth  = fromIntegral $ JP.imageWidth  imageRGBA8
+            imgHeight = fromIntegral $ JP.imageHeight imageRGBA8
 
         GL.activeTexture $= GL.TextureUnit 0
         -- bind texture
@@ -300,7 +297,7 @@ loadVideo videoID videoPath = do
         GL.textureBorderColor GL.Texture2D $= GL.Color4 0.0 0.0 0.0 0.0
         -- set texture filtering parameters
         GL.textureFilter GL.Texture2D $= ((GL.Linear', Just GL.Linear'), GL.Linear')
-        SV.unsafeWith (imageData imageRGBA8) $ \ptr ->
+        SV.unsafeWith (JP.imageData imageRGBA8) $ \ptr ->
           GL.texImage2D GL.Texture2D GL.NoProxy 0 GL.RGBA8
             (GL.TextureSize2D imgWidth imgHeight) 0
             (GL.PixelData GL.RGBA GL.UnsignedByte ptr)
@@ -308,7 +305,7 @@ loadVideo videoID videoPath = do
 
         return $ Just (textureObject, frameTimestamp)
 
-  let videoFrames = V.fromList $ map fromJust $ filter isJust $ frames
+  let videoFrames = V.fromList $ catMaybes frames
   videoFramesRef <- newIORef videoFrames
   let videoData = VideoData { vFrames = videoFramesRef
                             , vNumFrames = V.length videoFrames
@@ -328,8 +325,8 @@ bindInputBus wire (Bus _ tObj) = ask >>= \env -> liftIO $ do
       putStrLn "*** Error: not enough texture units available to display image/video."
       return False
     (t:ts) -> do
-      texLocation <- GL.uniformLocation (ssShaderProgram env) $ "u_Bus_Local_" ++ (show wire)
-      if texLocation >= (GL.UniformLocation 0)
+      texLocation <- GL.uniformLocation (ssShaderProgram env) $ "u_Bus_Local_" ++ show wire
+      if texLocation >= GL.UniformLocation 0
         then do
           GL.currentProgram $= Just (ssShaderProgram env)
           -- putStrLn $ "*** Debug: bindInputBus "+||tObj||+" using "+||t||+""
@@ -359,7 +356,7 @@ bindTexture textureObject (gID, uID, uIn) = ask >>= \env -> liftIO $ do
       let uniform = Text.unpack $ uniformName gID uID uIn
       texLocation <- GL.uniformLocation (ssShaderProgram env) uniform
 
-      if texLocation >= (GL.UniformLocation 0) then do
+      if texLocation >= GL.UniformLocation 0 then do
         GL.currentProgram $= Just (ssShaderProgram env)
         -- putStrLn $ "*** Debug: bindTexture "+||textureObject||+" using "+||t||+""
         -- bind texture
@@ -392,7 +389,7 @@ bindTexture' textureObject texLocation = ask >>= \env -> liftIO $ do
       putStrLn "*** Error: not enough texture units available to display image/video."
       return False
     (t:ts) -> do
-      if texLocation >= (GL.UniformLocation 0) then do
+      if texLocation >= GL.UniformLocation 0 then do
         GL.currentProgram $= Just (ssShaderProgram env)
         -- putStrLn $ "*** Debug: bindTexture "+||textureObject||+" using "+||t||+""
         -- bind texture
@@ -410,11 +407,11 @@ bindTexture' textureObject texLocation = ask >>= \env -> liftIO $ do
 
 
 
-canBindTexture :: Assignment -> RIO ShaderState Bool
-canBindTexture (gID, uID, uIn) = ask >>= \env -> liftIO $ do
-  let uniform = Text.unpack $ uniformName gID uID uIn
-  texLocation <- GL.uniformLocation (ssShaderProgram env) uniform
-  return $ texLocation >= (GL.UniformLocation 0)
+-- canBindTexture :: Assignment -> RIO ShaderState Bool
+-- canBindTexture (gID, uID, uIn) = ask >>= \env -> liftIO $ do
+--   let uniform = Text.unpack $ uniformName gID uID uIn
+--   texLocation <- GL.uniformLocation (ssShaderProgram env) uniform
+--   return $ texLocation >= (GL.UniformLocation 0)
 
 
 
@@ -422,6 +419,6 @@ getUniformLocation :: Assignment -> RIO ShaderState (Maybe GL.UniformLocation)
 getUniformLocation (gID, uID, uIn) = ask >>= \env -> liftIO $ do
   let uniform = Text.unpack $ uniformName gID uID uIn
   location <- GL.uniformLocation (ssShaderProgram env) uniform
-  if location >= (GL.UniformLocation 0)
+  if location >= GL.UniformLocation 0
     then return $ Just location
     else return Nothing

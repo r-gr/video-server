@@ -1,3 +1,3 @@
 # Changelog for video-server
 
-## Unreleased changes
+## 0.2.1

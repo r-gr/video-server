@@ -2,10 +2,9 @@ module Types where
 
 
 import RIO
-import RIO.Seq (Seq)
 
-import Codec.Picture
-import Data.Aeson
+import Codec.Picture (Image, PixelRGBA8)
+import Data.Aeson (FromJSON, ToJSON)
 import qualified Graphics.Rendering.OpenGL as GL
 import qualified Graphics.UI.GLFW as GLFW
 import System.IO.Unsafe (unsafePerformIO)
@@ -56,9 +55,9 @@ data DelBuf = DelBuf
 
 instance Show DelBuf where
   show (DelBuf bID bAs bBs) =
-    "DelBuf {delBufID = "           ++ (show bID)
-        ++ ", delBufAssignments = " ++ (show $ unsafePerformIO (readIORef bAs))
-        ++ ", delBufBuses = "       ++ (show bBs)
+    "DelBuf {delBufID = "           ++ show bID
+        ++ ", delBufAssignments = " ++ show (unsafePerformIO (readIORef bAs))
+        ++ ", delBufBuses = "       ++ show bBs
         ++ "}"
 
 type Graph = [Unit]
@@ -245,10 +244,10 @@ instance HasVideoID Player where
   getVideoID (VidRd ph)   = getVideoID.phVideo $ ph
 
 instance HasVideoID BasicPlayer where
-  getVideoID bp = getVideoID.bpVideo $ bp
+  getVideoID = getVideoID . bpVideo
 
 instance HasVideoID PlaybackHead where
-  getVideoID ph = getVideoID.phVideo $ ph
+  getVideoID = getVideoID . phVideo
 
 data VideoFile = VideoFile
   { vID :: Int
@@ -324,8 +323,7 @@ data ImageTexture
 
 
 containsVideoUGen :: [Text] -> [SCUnit] -> Bool
-containsVideoUGen glUGenNames units =
-  elem True $ map (\unit -> elem (scUnitName unit) glUGenNames) units
+containsVideoUGen glUGenNames = any (\unit -> scUnitName unit `elem` glUGenNames)
 
 
 partitionOn :: Text -> Maybe [Int]
@@ -350,9 +348,9 @@ linkID (Wire wireID _ _) = wireID
 linkID (LBus wireID _ _) = wireID
 
 isWire :: Link -> Bool
-isWire (Wire _ _ _) = True
+isWire (Wire {}) = True
 isWire _ = False
 
 isLBus :: Link -> Bool
-isLBus (LBus _ _ _) = True
+isLBus (LBus {}) = True
 isLBus _ = False
